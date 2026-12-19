@@ -43,11 +43,11 @@ Android permet à VoxPilot de capter, traiter et écouter la voix localement. Le
 
 ## Builds et releases
 
-GitHub Actions compile les installeurs Windows, macOS et Linux ainsi qu’un APK arm64 à chaque push, pull request et lancement manuel. Un tag de version comme `v0.1.0` lance tous les builds et publie automatiquement une GitHub Release avec les installeurs.
+GitHub Actions compile les installeurs Windows, macOS et Linux ainsi qu’un APK arm64 à chaque push, pull request et lancement manuel. Un tag de version comme `v0.2.0` lance tous les builds et publie automatiquement une GitHub Release avec les installeurs.
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-Le workflow publie les installeurs non signés sans secrets de signature. La signature Windows et la notarisation macOS pourront être ajoutées avec des certificats et des secrets GitHub.
+L’APK Android debug est optimisé et signé avec la clé de debug Android pour une installation manuelle, pas pour le Play Store. Les installeurs Windows et macOS ne sont pas signés; leur signature et leur notarisation pourront être ajoutées avec des certificats et des secrets GitHub.

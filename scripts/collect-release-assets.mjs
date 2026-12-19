@@ -15,8 +15,10 @@ async function visit(directory) {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) {
       await visit(path)
-    } else if (packageExtensions.has(entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase())) {
-      collected.push(path)
+    } else {
+      const extension = entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase()
+      const isBundlerHelper = extension === '.appimage' && /linuxdeploy/i.test(entry.name)
+      if (packageExtensions.has(extension) && !isBundlerHelper) collected.push(path)
     }
   }
 }
