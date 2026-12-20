@@ -163,6 +163,47 @@
   background: rgba(249, 248, 245, 0.88);
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.update-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.update-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.update-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.is-spinning {
+  animation: update-spin 900ms linear infinite;
+}
+
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -400,8 +441,7 @@ p {
 
 .device-icon,
 .preset-icon,
-.profile-icon,
-.guide-icon {
+.profile-icon {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
@@ -990,8 +1030,7 @@ p {
   margin-bottom: 10px;
 }
 
-.step-heading h2,
-.android-note h2 {
+.step-heading h2 {
   margin: 0;
   color: var(--ink);
   font-size: 14px;
@@ -1023,15 +1062,6 @@ p {
 }
 
 .guide-callout,
-.android-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #faf9f6;
-}
-
 .guide-callout {
   margin-top: 16px;
   padding: 13px 15px;
@@ -1044,30 +1074,11 @@ p {
   color: var(--accent-dark);
 }
 
-.guide-callout p,
-.android-note p {
+.guide-callout p {
   margin: 0;
   color: var(--ink-secondary);
   font-size: 12px;
   line-height: 18px;
-}
-
-.android-note {
-  margin-bottom: 14px;
-  padding: 15px;
-}
-
-.guide-icon {
-  width: 34px;
-  height: 34px;
-  border: 1px solid #ead9c5;
-  border-radius: 8px;
-  background: #f8efe5;
-  color: var(--accent-dark);
-}
-
-.android-note h2 {
-  margin-bottom: 5px;
 }
 
 @media (max-width: 1100px) {
@@ -1132,6 +1143,16 @@ p {
   .topbar {
     height: 52px;
     padding: 0 18px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .update-button {
+    min-height: 30px;
+    padding: 0 7px;
+    font-size: 10px;
   }
 
   .page-wrap,
@@ -1207,6 +1228,10 @@ p {
 
   .topbar {
     padding: 0 13px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
   }
 
   .breadcrumb {

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { relaunch } from '@tauri-apps/plugin-process'
+import { check } from '@tauri-apps/plugin-updater'
 import {
   AudioLines,
-  Cable,
   Check,
   ChevronDown,
   CircleHelp,
@@ -10,9 +10,9 @@ import {
   Mic,
   Play,
   Radio,
+  RefreshCw,
   SlidersHorizontal,
   Square,
-  Trash2,
   Volume2,
   Waves,
   type LucideIcon,
@@ -52,14 +52,6 @@ interface AudioSession {
   animationFrame: number
   lastLevelUpdate: number
   lastWaveformUpdate: number
-}
-
-interface VirtualMicDevice {
-  name: string
-  sinkName: string
-  sourceName: string
-  sinkLabel: string
-  sourceLabel: string
 }
 
 const presets: VoicePreset[] = [
@@ -161,15 +153,6 @@ function readSavedPreset(): PresetId {
   return presets.find((preset) => preset.id === saved)?.id ?? 'pilot'
 }
 
-function isValidVirtualMicName(name: string): boolean {
-  const characters = Array.from(name.trim())
-  return (
-    characters.length > 0 &&
-    characters.length <= 48 &&
-    characters.every((character) => /^[\p{L}\p{N} ._-]$/u.test(character))
-  )
-}
-
 function audioErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -206,11 +189,7 @@ function App() {
     const saved = Number(localStorage.getItem('voxpilot.volume'))
     return Number.isFinite(saved) && saved >= 0 && saved <= 120 ? saved : 85
   })
-  const [virtualMicName, setVirtualMicName] = useState(
-    () => localStorage.getItem('voxpilot.virtualMicName') ?? 'VoxPilot',
-  )
-  const [createdVirtualMic, setCreatedVirtualMic] = useState<VirtualMicDevice | null>(null)
-  const [virtualMicBusy, setVirtualMicBusy] = useState(false)
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [running, setRunning] = useState(false)
   const [starting, setStarting] = useState(false)
   const [level, setLevel] = useState(0)
@@ -223,15 +202,11 @@ function App() {
     typeof HTMLMediaElement !== 'undefined' &&
     isSinkSelectable(document.createElement('audio'))
   const userAgent = navigator.userAgent.toLowerCase()
-  const isAndroid = userAgent.includes('android')
-  const isWindows = userAgent.includes('windows')
   const isMacOS = userAgent.includes('macintosh') || userAgent.includes('mac os')
-  const isLinux = userAgent.includes('linux') && !isAndroid
   const isTauriApp = '__TAURI_INTERNALS__' in window
-  const canCreateVirtualMic = isTauriApp && isLinux
   const activePreset = presets.find((preset) => preset.id === selectedPreset) ?? presets[0]
   const hasVirtualOutput = outputDevices.some((device) =>
-    /cable|blackhole|loopback|pipewire|virtual|vb-audio|voxpilot/i.test(device.label),
+    /voxpilot/i.test(device.label),
   )
 
   const refreshDevices = useCallback(async () => {
@@ -257,7 +232,7 @@ function App() {
       setSelectedOutput((current) => {
         if (current && outputs.some((device) => device.deviceId === current)) return current
         const virtual = outputs.find((device) =>
-          /cable|blackhole|loopback|pipewire|virtual|vb-audio|voxpilot/i.test(device.label),
+          /voxpilot/i.test(device.label),
         )
         return virtual?.deviceId ?? outputs[0]?.deviceId ?? ''
       })
@@ -497,62 +472,43 @@ function App() {
     setSelectedOutput(deviceId)
   }
 
-  const createVirtualMicrophone = async () => {
-    if (!canCreateVirtualMic || running || starting) return
-    setVirtualMicBusy(true)
+  const checkForUpdates = async () => {
+    if (!isTauriApp || checkingUpdates) return
+    setCheckingUpdates(true)
     setError('')
     setNotice('')
+    let pendingUpdate: Awaited<ReturnType<typeof check>> = null
 
     try {
-      const device = await invoke<VirtualMicDevice>('create_virtual_microphone', {
-        name: virtualMicName,
-      })
-      setCreatedVirtualMic(device)
-      const devices = await refreshDevices()
-      const sink = devices?.outputs.find(
-        (output) => output.label === device.sinkLabel,
-      )
-
-      if (sink && canSelectOutput) {
-        await changeOutput(sink.deviceId)
-      } else if (!canSelectOutput) {
-        setNotice(
-          `Le micro « ${device.sourceLabel} » est créé. Dans le contrôle audio de Linux, routez la sortie de VoxPilot vers « ${device.sinkLabel} ».`,
-        )
-      } else if (!sink) {
-        setNotice(
-          `Le micro « ${device.sourceLabel} » est créé. Actualisez la liste des sorties si « ${device.sinkLabel} » n’apparaît pas encore.`,
-        )
+      pendingUpdate = await check()
+      if (!pendingUpdate) {
+        setNotice('VoxPilot est à jour.')
+        return
       }
-    } catch (deviceError) {
+
+      const accepted = window.confirm(
+        `La version ${pendingUpdate.version} est disponible.\n\n${pendingUpdate.body ?? ''}\n\nTélécharger et installer maintenant ?`,
+      )
+      if (!accepted) return
+
+      setNotice(`Téléchargement de VoxPilot ${pendingUpdate.version}…`)
+      await pendingUpdate.downloadAndInstall()
+      await pendingUpdate.close()
+      pendingUpdate = null
+      if (isMacOS) await relaunch()
+    } catch (updateError) {
       setError(
-        `Création du micro virtuel impossible : ${
-          deviceError instanceof Error ? deviceError.message : String(deviceError)
+        `La mise à jour a échoué : ${
+          updateError instanceof Error ? updateError.message : String(updateError)
         }`,
       )
     } finally {
-      setVirtualMicBusy(false)
-    }
-  }
-
-  const removeVirtualMicrophone = async () => {
-    if (!createdVirtualMic || running || starting) return
-    setVirtualMicBusy(true)
-    setError('')
-    setNotice('')
-
-    try {
-      await invoke('remove_virtual_microphone')
-      setCreatedVirtualMic(null)
-      await refreshDevices()
-    } catch (deviceError) {
-      setError(
-        `Suppression du micro virtuel impossible : ${
-          deviceError instanceof Error ? deviceError.message : String(deviceError)
-        }`,
-      )
-    } finally {
-      setVirtualMicBusy(false)
+      if (pendingUpdate) {
+        await pendingUpdate.close().catch((closeError: unknown) => {
+          console.error('Fermeture de la mise à jour impossible', closeError)
+        })
+      }
+      setCheckingUpdates(false)
     }
   }
 
@@ -561,8 +517,7 @@ function App() {
     localStorage.setItem('voxpilot.input', selectedInput)
     localStorage.setItem('voxpilot.output', selectedOutput)
     localStorage.setItem('voxpilot.volume', String(volume))
-    localStorage.setItem('voxpilot.virtualMicName', virtualMicName)
-  }, [selectedInput, selectedOutput, selectedPreset, virtualMicName, volume])
+  }, [selectedInput, selectedOutput, selectedPreset, volume])
 
   return (
     <div className="app-shell">
@@ -619,9 +574,20 @@ function App() {
             <span className="breadcrumb-separator">/</span>
             <span>{activePage === 'studio' ? 'Studio' : 'Guide de connexion'}</span>
           </div>
-          <div className={`session-status ${running ? 'is-live' : ''}`}>
-            <span className="status-dot" />
-            {running ? 'En direct' : 'Hors ligne'}
+          <div className="topbar-actions">
+            <button
+              className="update-button"
+              onClick={() => void checkForUpdates()}
+              disabled={!isTauriApp || checkingUpdates}
+              title={isTauriApp ? 'Rechercher une mise à jour' : 'Disponible dans l’application installée'}
+            >
+              <RefreshCw size={14} className={checkingUpdates ? 'is-spinning' : undefined} />
+              {checkingUpdates ? 'Recherche…' : 'Mise à jour'}
+            </button>
+            <div className={`session-status ${running ? 'is-live' : ''}`}>
+              <span className="status-dot" />
+              {running ? 'En direct' : 'Hors ligne'}
+            </div>
           </div>
         </header>
 
@@ -656,12 +622,12 @@ function App() {
                     onRefresh={() => void refreshDevices()}
                   />
                   <DeviceCard
-                    title="Sortie virtuelle"
-                    description="Vers votre application de chat"
+                    title="Sortie audio"
+                    description="Destination du signal traité"
                     icon={Headphones}
                     devices={outputDevices}
                     selected={selectedOutput}
-                    disabled={!canSelectOutput || isAndroid || starting}
+                    disabled={!canSelectOutput || starting}
                     emptyLabel={
                       canSelectOutput ? 'Aucune sortie détectée' : 'Sortie système par défaut'
                     }
@@ -673,82 +639,19 @@ function App() {
                 <section className="virtual-mic-section">
                   <div className="virtual-mic-heading">
                     <span className="device-icon">
-                      <Cable size={17} />
+                      <Mic size={17} />
                     </span>
                     <div>
-                      <h2>Micro virtuel</h2>
-                      <p>
-                        {createdVirtualMic
-                          ? `Source disponible : ${createdVirtualMic.sourceLabel}`
-                          : 'Expose la voix traitée comme entrée micro pour les autres applications'}
-                      </p>
+                      <h2>Microphone virtuel VoxPilot</h2>
+                      <p>Le pilote audio natif VoxPilot n’est pas encore inclus dans cette version</p>
                     </div>
-                    <span className={`virtual-mic-status ${createdVirtualMic ? 'is-ready' : ''}`}>
-                      {createdVirtualMic ? 'Créé' : canCreateVirtualMic ? 'Linux' : 'Pilote requis'}
-                    </span>
+                    <span className="virtual-mic-status">En préparation</span>
                   </div>
-
-                  {canCreateVirtualMic ? (
-                    <>
-                      <label className="virtual-mic-name">
-                        <span>Nom du périphérique</span>
-                        <input
-                          value={virtualMicName}
-                          maxLength={48}
-                          onChange={(event) => setVirtualMicName(event.target.value)}
-                          placeholder="VoxPilot"
-                          title="1 à 48 lettres, chiffres, espaces, points, tirets ou soulignés"
-                          disabled={virtualMicBusy || running || starting}
-                        />
-                      </label>
-                      <div className="virtual-mic-actions">
-                        <button
-                          className="virtual-mic-create"
-                          onClick={() => void createVirtualMicrophone()}
-                          disabled={
-                            virtualMicBusy ||
-                            running ||
-                            starting ||
-                            !isValidVirtualMicName(virtualMicName)
-                          }
-                        >
-                          <Cable size={15} />
-                          {virtualMicBusy
-                            ? 'Configuration…'
-                            : createdVirtualMic
-                              ? 'Recréer le périphérique'
-                              : 'Créer le micro virtuel'}
-                        </button>
-                        {createdVirtualMic ? (
-                          <button
-                            className="virtual-mic-remove"
-                            onClick={() => void removeVirtualMicrophone()}
-                            disabled={virtualMicBusy || running || starting}
-                          >
-                            <Trash2 size={15} />
-                            Supprimer
-                          </button>
-                        ) : null}
-                      </div>
-                      <p className="virtual-mic-note">
-                        Nécessite PipeWire-Pulse ou PulseAudio. Sélectionnez ensuite «{' '}
-                        {createdVirtualMic?.sourceLabel ?? `VoxPilot - ${virtualMicName}`} » comme
-                        micro dans votre application.
-                      </p>
-                    </>
-                  ) : (
-                    <p className="virtual-mic-note">
-                      {isAndroid
-                        ? 'Android ne permet pas aux applications ordinaires de créer une entrée micro virtuelle.'
-                        : isWindows
-                          ? 'Windows exige un pilote audio virtuel signé. Son nom se configure dans les réglages du pilote.'
-                          : isMacOS
-                            ? 'macOS exige un pilote audio virtuel signé. Son nom se configure dans le pilote ou Audio MIDI Setup.'
-                            : isLinux
-                              ? 'La création est disponible dans la version de bureau VoxPilot, avec PipeWire-Pulse ou PulseAudio.'
-                              : 'La création d’un périphérique virtuel dépend d’un pilote audio pris en charge par le système.'}
-                    </p>
-                  )}
+                  <p className="virtual-mic-note">
+                    La voix traitée peut être envoyée vers une sortie audio existante. Pour
+                    l’exposer comme microphone dans d’autres applications, VoxPilot doit encore
+                    intégrer et signer ses propres pilotes Windows et macOS.
+                  </p>
                 </section>
 
                 <section className="preset-section">
@@ -892,8 +795,8 @@ function App() {
                   </span>
                   <p>
                     {hasVirtualOutput
-                      ? 'Sortie virtuelle prête à être sélectionnée dans votre application'
-                      : 'Installez un câble audio virtuel pour transmettre la voix à une autre application'}
+                      ? 'Périphérique VoxPilot détecté dans les sorties audio'
+                      : 'Le pilote virtuel VoxPilot n’est pas encore inclus; choisissez une sortie disponible'}
                   </p>
                 </div>
               </aside>
@@ -908,7 +811,7 @@ function App() {
             </footer>
           </div>
         ) : (
-          <GuidePage isAndroid={isAndroid} isLinux={isLinux} />
+          <GuidePage />
         )}
       </main>
       <audio ref={outputElementRef} className="audio-output" aria-hidden="true" />
@@ -973,7 +876,7 @@ function DeviceCard({
       </div>
       <p className="device-footnote">
         {disabled
-          ? title === 'Sortie virtuelle'
+          ? title === 'Sortie audio'
             ? 'Gérée par les réglages audio de votre appareil'
             : 'Arrêtez le traitement pour changer de micro'
           : hasOptions
@@ -984,82 +887,36 @@ function DeviceCard({
   )
 }
 
-function GuidePage({ isAndroid, isLinux }: { isAndroid: boolean; isLinux: boolean }) {
+function GuidePage() {
   return (
     <div className="page-wrap guide-wrap">
       <section className="page-heading">
         <div>
-          <p className="eyebrow">AIDE AUDIO</p>
-          <h1>Connecter le micro virtuel</h1>
+          <p className="eyebrow">PILOTE AUDIO</p>
+          <h1>Micro virtuel VoxPilot</h1>
           <p className="page-description">
-            Le périphérique virtuel relie VoxPilot au micro de vos applications
+            Une entrée système dédiée pour vos applications Windows et macOS
           </p>
         </div>
       </section>
-
-      {isAndroid ? (
-        <div className="android-note">
-          <div className="guide-icon">
-            <Headphones size={19} />
-          </div>
-          <div>
-            <h2>Écoute sur Android</h2>
-            <p>
-              Android permet de traiter et d’écouter la voix dans VoxPilot. Le système ne permet
-              pas à une application ordinaire de présenter sa sortie comme micro d’entrée pour
-              les autres applications.
-            </p>
-          </div>
-        </div>
-      ) : null}
 
       <div className="guide-list">
         <GuideStep
           number="01"
           title="Windows"
-          device="VB-CABLE"
+          device="Pilote VoxPilot"
           instructions={[
-            'Installez VB-CABLE depuis vb-audio.com et redémarrez VoxPilot',
-            'Choisissez CABLE Input comme sortie virtuelle',
-            'Dans Discord ou votre logiciel, sélectionnez CABLE Output comme micro',
+            'Le pilote audio VoxPilot n’est pas encore inclus dans cette version.',
+            'Windows demande un pilote signé par Microsoft pour créer une entrée audio système.',
           ]}
         />
         <GuideStep
           number="02"
           title="macOS"
-          device="BlackHole"
+          device="Pilote VoxPilot"
           instructions={[
-            'Installez BlackHole 2ch depuis existential.audio/blackhole',
-            'Sélectionnez BlackHole 2ch comme sortie dans VoxPilot',
-            'Choisissez BlackHole 2ch comme entrée micro dans votre application',
-          ]}
-        />
-        <GuideStep
-          number="03"
-          title="Linux"
-          device="PipeWire ou PulseAudio"
-          instructions={
-            isLinux
-              ? [
-                  'Dans le Studio, entrez le nom souhaité et créez le micro virtuel',
-                  'Sélectionnez la sortie VoxPilot créée, si la sélection de sortie est prise en charge',
-                  'Dans votre application, choisissez la source « VoxPilot - nom choisi » comme micro',
-                ]
-              : [
-                  'Installez ou activez PipeWire-Pulse ou PulseAudio',
-                  'Créez un périphérique virtuel dans le Studio VoxPilot',
-                  'Choisissez sa source de moniteur comme micro dans votre application',
-                ]
-          }
-        />
-        <GuideStep
-          number="04"
-          title="Android"
-          device="Écoute locale"
-          instructions={[
-            'Autorisez VoxPilot à accéder au micro',
-            'Démarrez le traitement pour écouter la voix transformée',
-            'Le routage vers le micro d’une autre application n’est pas pris en charge par Android',
+            'Le pilote audio VoxPilot n’est pas encore inclus dans cette version.',
+            'L’extension audio devra être signée et notarisée par Apple pour être distribuée.',
           ]}
         />
       </div>
@@ -1067,9 +924,9 @@ function GuidePage({ isAndroid, isLinux }: { isAndroid: boolean; isLinux: boolea
       <div className="guide-callout">
         <Radio size={17} />
         <p>
-          Sous Linux, VoxPilot crée un sink et sa source de moniteur via pactl, puis les supprime à
-          la fermeture. Windows et macOS nécessitent toujours un pilote audio signé. Android ne
-          permet pas ce routage entre applications.
+          En attendant le pilote VoxPilot, le traitement fonctionne uniquement vers une sortie
+          disponible dans le système. Aucun logiciel de routage audio tiers n’est requis par
+          l’application.
         </p>
       </div>
     </div>

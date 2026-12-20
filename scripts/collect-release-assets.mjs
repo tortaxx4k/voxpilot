@@ -7,7 +7,7 @@ if (!sourceDirectory || !outputDirectory) {
   throw new Error('Usage: node scripts/collect-release-assets.mjs <artifacts> <release-assets>')
 }
 
-const packageExtensions = new Set(['.msi', '.exe', '.dmg', '.appimage', '.deb', '.rpm', '.apk'])
+const packageExtensions = new Set(['.msi', '.exe', '.dmg', '.sig', '.gz'])
 const collected = []
 
 async function visit(directory) {

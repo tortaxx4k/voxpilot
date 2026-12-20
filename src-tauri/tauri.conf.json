@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "VoxPilot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "com.tortaxx4k.voxpilot",
   "build": {
     "frontendDist": "../dist",
@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -34,9 +35,17 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg0OURENzY0MzBFMUNDQkEKUldTNnpPRXdaTmVkaEZyN1BKd2R0WmNZR1JrVFU2UTJ4T1JNY1R3SGxNeTRsUzdwS21qTkNxRUsK",
+      "endpoints": [
+        "https://github.com/tortaxx4k/voxpilot/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

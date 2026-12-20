@@ -1,6 +1,6 @@
 # VoxPilot
 
-VoxPilot est une application légère de traitement vocal en local. Choisissez un micro, un profil vocal, puis une sortie audio. Sur ordinateur, cette sortie peut être un câble audio virtuel que vous choisissez ensuite comme micro dans votre application de chat ou d’enregistrement.
+VoxPilot est une application légère de traitement vocal en local pour Windows et macOS. Choisissez un micro, un profil vocal, puis une sortie audio.
 
 L’interface React et Web Audio s’exécute dans Tauri 2. Les versions natives utilisent la WebView du système plutôt que d’embarquer Chromium. Le signal vocal est traité sur l’appareil et n’est pas envoyé sur Internet.
 
@@ -10,9 +10,8 @@ L’interface React et Web Audio s’exécute dans Tauri 2. Les versions natives
 - Quatre profils en direct : Pilote, Naturel, Radio et Robot
 - Forme d’onde et vu-mètre en temps réel
 - Réglage du niveau de sortie
-- Création d’un micro virtuel Linux au nom personnalisable
-- Guide de connexion pour Windows, macOS, Linux et Android
-- Installeurs desktop pour Windows, macOS et Linux, et APK Android arm64
+- Vérification et installation des mises à jour depuis l’application
+- Builds desktop pour Windows et macOS
 
 ## Lancer l’application
 
@@ -29,30 +28,19 @@ Pour prévisualiser seulement l’interface web :
 npm run dev
 ```
 
-## Routage audio virtuel
+## Microphone virtuel
 
-VoxPilot transforme le signal du micro. Sous Linux, il peut créer un sink audio et sa source de moniteur via `pactl`, avec un nom personnalisable. Le périphérique est supprimé quand VoxPilot se ferme. Il faut PipeWire-Pulse ou PulseAudio actif.
+Le traitement et la sélection de sortie fonctionnent. Le pilote audio natif VoxPilot, qui rendra le signal disponible comme microphone dans les autres applications, n’est pas encore inclus.
 
-Windows et macOS nécessitent toujours un pilote audio virtuel signé installé séparément. VoxPilot ne peut pas créer ou renommer ces pilotes depuis l’application. Choisissez leur sortie de lecture dans VoxPilot, puis leur entrée/moniteur dans l’application qui doit recevoir la voix.
-
-| Plateforme | Périphérique virtuel | Sortie VoxPilot | Entrée de l’application |
-| --- | --- | --- | --- |
-| Windows | [VB-CABLE](https://vb-audio.com/Cable/) | CABLE Input | CABLE Output |
-| macOS | [BlackHole](https://existential.audio/blackhole/) | BlackHole 2ch | BlackHole 2ch |
-| Linux | Créé dans VoxPilot via PipeWire-Pulse/PulseAudio | Sink « VoxPilot - nom choisi » | Source de moniteur du même nom |
-| Android | Sortie audio système | Haut-parleur ou casque | Non disponible |
-
-Android permet à VoxPilot de capter, traiter et écouter la voix localement. Le système n’autorise pas une application ordinaire à exposer sa sortie comme entrée micro des autres applications.
-
-Sur Linux, certaines WebView ne permettent pas de sélectionner une sortie audio par application. Dans ce cas, créez le micro dans VoxPilot, puis choisissez le sink VoxPilot comme sortie de l’application dans le contrôle de volume de votre environnement de bureau.
+Windows requiert un pilote audio signé par Microsoft pour créer un périphérique système. macOS exige une extension audio signée et notarisée par Apple. Les pilotes propres à VoxPilot ne sont pas encore prêts; aucun logiciel tiers ne sera nécessaire une fois intégrés.
 
 ## Builds et releases
 
-GitHub Actions compile les installeurs Windows, macOS et Linux ainsi qu’un APK arm64 à chaque push, pull request et lancement manuel. Un tag de version comme `v0.2.0` lance tous les builds et publie automatiquement une GitHub Release avec les installeurs.
+GitHub Actions compile les versions Windows et macOS à chaque push, pull request et lancement manuel. Un tag comme `v0.3.0` lance les builds, signe les paquets d’auto-update et publie une GitHub Release avec `latest.json`.
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
-L’APK Android debug est optimisé et signé avec la clé de debug Android pour une installation manuelle, pas pour le Play Store. Les installeurs Windows et macOS ne sont pas signés; leur signature et leur notarisation pourront être ajoutées avec des certificats et des secrets GitHub.
+Les paquets Tauri sont signés pour l’auto-update avec le secret GitHub `TAURI_SIGNING_PRIVATE_KEY`. La signature de mise à jour est distincte de la signature Windows Authenticode et de la notarisation Apple.
